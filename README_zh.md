@@ -30,7 +30,10 @@ SenseVoice 是具有音频理解能力的音频基础模型，包括语音识别
 
 </div>
 
-> **已发布 checkpoint 范围：** SenseVoiceSmall 支持中文、粤语、英文、日文和韩文的 ASR 与语种识别，并输出情感和音频事件标签。说话人分离是 FunASR 组合独立 FSMN-VAD 与 CAM++ 的 pipeline 能力，并非 SenseVoiceSmall checkpoint 本身的输出。
+> **SenseVoiceSmall** 支持中文、粤语、英文、日文和韩文的 ASR 与语种识别，并输出情感和音频事件标签。单独使用该模型不会输出说话人编号。
+
+- **一段录音里，谁在什么时候说话？** [用 FunASR 组合 SenseVoice、FSMN-VAD 和 CAM++](./README.md#speaker-diarization)，为每段发言标注匿名说话人编号。
+- **两段录音里是同一个人在说话吗？** [试听 Jev-Tiny 的两段公开样音](https://huggingface.co/spaces/FunAudioLLM/qwen-audio-jev?demo=tiny-speakers)，在 **Same speaker?** 下点击 **Decide with Tiny**。[Qwen-Audio-Jev 示例](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/main/examples/noul.json)给出同一人说话的概率，无法确认真实身份。
 
 <a name="核心功能"></a>
 
