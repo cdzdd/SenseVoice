@@ -30,7 +30,10 @@ SenseVoiceは、音声認識（ASR）、言語識別（LID）、音声感情認�
 
 </div>
 
-> **公開済みcheckpointの範囲：** SenseVoiceSmallは中国語、広東語、英語、日本語、韓国語のASRと言語識別に対応し、感情・音声イベントタグも出力します。話者分離はFunASRが独立したFSMN-VADとCAM++を組み合わせるパイプライン機能であり、SenseVoiceSmall checkpoint自体の出力ではありません。
+> **SenseVoiceSmall**は中国語、広東語、英語、日本語、韓国語のASRと言語識別に対応し、感情・音声イベントタグも出力します。このモデル単体では話者 ID を付与しません。
+
+- **1 本の録音で、誰がいつ話したか知りたい場合**は、[SenseVoice に FSMN-VAD と CAM++ を組み合わせる](./README.md#speaker-diarization)と、発話ごとに匿名の話者 ID が付きます。
+- **2 本の録音の話者が同じか確かめたい場合**は、[Jev-Tiny の公開サンプルを聴いて](https://huggingface.co/spaces/FunAudioLLM/qwen-audio-jev?demo=tiny-speakers)、**Same speaker?** で **Decide with Tiny** を選びます。[Qwen-Audio-Jev の例](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/main/examples/noul.json)では同じ話者である確率を推定します。本人確認には使えません。
 
 <a name="核心功能"></a>
 <!-- qwen-audio-guide:start -->

@@ -34,7 +34,10 @@ Online Demo:
 
 </div>
 
-> **Released checkpoint scope:** SenseVoiceSmall supports ASR and language ID for Mandarin, Cantonese, English, Japanese, and Korean, together with emotion and audio-event tags. Speaker diarization is a composed FunASR pipeline using separate FSMN-VAD and CAM++ models; it is not an output of the SenseVoiceSmall checkpoint itself.
+> **SenseVoiceSmall** supports ASR and language ID for Mandarin, Cantonese, English, Japanese, and Korean, together with emotion and audio-event tags. It does not assign speaker IDs on its own.
+
+- **Who spoke when in one recording?** [Combine SenseVoice with FSMN-VAD and CAM++](./README.md#speaker-diarization) to label each speaker’s turns with anonymous IDs.
+- **Do two clips have the same speaker?** [Try the two public clips in Jev-Tiny](https://huggingface.co/spaces/FunAudioLLM/qwen-audio-jev?demo=tiny-speakers) under **Same speaker?**, then select **Decide with Tiny**. The [Qwen-Audio-Jev example](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/main/examples/noul.json) estimates the probability of a match. It cannot establish someone’s identity.
 
 
 <a name="Highligts"></a>
