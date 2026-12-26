@@ -170,6 +170,22 @@ class ScoringCoverageTest(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), "files=2  micro-CER=50.00%  RTF=0.2500 (4.0x real-time)")
                 self.assertIn("RTF excludes 1", result.stderr)
 
+    def test_invalid_reference_structure_has_no_score(self):
+        valid = {"id": "a", "ref": "hello"}
+        for refs, message in (
+            (valid, "JSON array"),
+            ([valid, None], "Reference 2"),
+            ([valid, {"id": "b"}], "Reference 2"),
+            ([{"id": "a", "ref": None}], "Reference 1"),
+            ([{"id": "a", "ref": ["hello"]}], "Reference 1"),
+        ):
+            with self.subTest(refs=refs):
+                result = self.score(refs, {"a": "hello"}, isolated=True)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn("micro-CER", result.stdout)
+
     def test_empty_list_has_no_score(self):
         result = self.score([], {})
         self.assertNotEqual(result.returncode, 0)
