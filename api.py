@@ -73,10 +73,20 @@ def _decode_upload(data: bytes):
 @app.post("/api/v1/asr")
 async def turn_audio_to_text(
     files: Annotated[List[UploadFile], File(description="wav or mp3 audios in 16KHz")],
-    keys: Annotated[str, Form(description="name of each audio joined with comma")] = None,
+    keys: Annotated[str, Form(description="one name per audio file, separated by commas")] = None,
     lang: Annotated[Language, Form(description="language of audio content")] = "auto",
     use_itn: Annotated[bool, Form(description="apply inverse text normalization")] = False,
 ):
+    if not keys:
+        key = [f.filename for f in files]
+    else:
+        key = keys.split(",")
+        if len(key) != len(files) or any(not name.strip() for name in key):
+            raise HTTPException(
+                status_code=400,
+                detail="Provide one non-empty entry in keys per file, separated by commas.",
+            )
+
     audios = []
     for file in files:
         data_or_path_or_list, audio_fs = _decode_upload(await file.read())
@@ -91,11 +101,6 @@ async def turn_audio_to_text(
 
     if lang == "":
         lang = "auto"
-
-    if not keys:
-        key = [f.filename for f in files]
-    else:
-        key = keys.split(",")
 
     res = m.inference(
         data_in=audios,
