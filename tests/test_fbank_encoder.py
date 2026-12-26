@@ -1,5 +1,7 @@
+import tempfile
 import unittest
 from importlib.util import find_spec
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -64,3 +66,31 @@ class PaddedEncoderTest(unittest.TestCase):
                 )
             self.assertEqual(lengths.tolist(), counts)
         tokenizer.decode.assert_not_called()
+
+    @torch.inference_mode()
+    def test_inference_uses_current_output_directory(self):
+        """Keep each directory's results even when inference returns to it later."""
+        from funasr.tokenizer.char_tokenizer import CharTokenizer
+        from model import SenseVoiceSmall
+
+        model = SenseVoiceSmall(
+            input_size=8, vocab_size=4, encoder="SenseVoiceEncoderSmall",
+            encoder_conf=dict(output_size=8, attention_heads=2, num_blocks=1,
+                              tp_blocks=0, linear_units=16, kernel_size=3),
+        ).eval()
+        tokenizer = CharTokenizer(token_list=["<blank>", "<unk>", "a", "b"])
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp) / "first", Path(tmp) / "second"
+            lines = []
+            writers = set()
+            for key, directory in [("a", first), ("b", str(first)), ("c", second), ("d", first)]:
+                results, _ = model.inference(
+                    torch.zeros(1, 8, 8), key=[key], tokenizer=tokenizer,
+                    data_type="fbank", device="cpu", output_dir=directory,
+                )
+                lines.append(f"{key} {results[0]['text']}\n")
+                writers.add(model.writer)
+            for writer in writers:
+                writer.close()
+            self.assertEqual((first / "1best_recog/text").read_text(), lines[0] + lines[1] + lines[3])
+            self.assertEqual((second / "1best_recog/text").read_text(), lines[2])
