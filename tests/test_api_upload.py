@@ -71,6 +71,24 @@ class AudioUploadTest(unittest.TestCase):
         self.assertEqual(item["raw_text"], raw)
         self.assertEqual(item["clean_text"], "你好hello")
 
+    def test_custom_keys_follow_upload_order(self):
+        wav = encode(torch.zeros(1600), 16000)
+        files = [("files", ("audio.wav", wav)), ("files", ("audio.wav", wav))]
+        response = self.client.post("/api/v1/asr", files=files, data={"keys": "right,left"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.model.inference.call_args.kwargs["key"], ["right", "left"])
+
+    def test_invalid_keys_fail_before_decoding_or_inference(self):
+        files = [("files", ("a.wav", b"audio")), ("files", ("b.wav", b"audio"))]
+        for keys in ("one", "one,two,three", ",two", "one,", "one,  "):
+            with self.subTest(keys=keys), patch.object(torchaudio, "load") as decode:
+                decode.return_value = (torch.ones(1, 320), 16000)
+                response = self.client.post("/api/v1/asr", files=files, data={"keys": keys})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("keys", response.json()["detail"])
+                decode.assert_not_called()
+                self.model.inference.assert_not_called()
+
     def test_existing_decoder_is_preferred(self):
         audio = torch.ones(1, 320)
         with patch.object(torchaudio, "load", return_value=(audio, 16000)):
