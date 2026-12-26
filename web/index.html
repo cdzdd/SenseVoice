@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://*.hf.co; media-src 'self' blob: https://*.hf.co; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="description" content="Make transcripts and SRT subtitles in your browser with SenseVoiceSmall. Mandarin, Cantonese, English, Japanese and Korean. Audio stays on your device.">
+  <title>SenseVoice · Local transcription and subtitles</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="https://github.com/QwenAudio/SenseVoice" target="_blank" rel="noopener">
+    <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11"/><path d="M8 17v3m5-9v15m5-20v24m5-18v12m5-8v4"/></svg>
+    SenseVoice
+  </a>
+  <nav>
+    <button id="locale" lang="zh">中文</button>
+    <a href="https://github.com/QwenAudio/SenseVoice" target="_blank" rel="noopener" class="repo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/></svg>
+      <span data-zh="GitHub 项目">Star on GitHub</span>
+    </a>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <div class="kicker"><span></span><span data-zh="在你的设备上运行">ON YOUR DEVICE</span></div>
+    <h1 data-zh="把录音变成文字和字幕">From audio to subtitles.</h1>
+    <p data-zh="用浏览器转写普通话、粤语、英语、日语和韩语。录音不会上传。">Transcribe Mandarin, Cantonese, English, Japanese or Korean in your browser. Your audio stays on this device.</p>
+  </div>
+  <noscript>Enable JavaScript to run the speech model on your device.</noscript>
+  <section class="card" id="drop">
+    <div class="row">
+      <h2 data-zh="录音">Audio</h2>
+      <button id="sample" hidden data-zh="恢复示例">Use sample</button>
+      <button id="choose" class="outline" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14h16V8H11L8 5ZM4 10h16"/></svg>
+        <span data-zh="选择录音">Choose audio</span>
+      </button>
+      <input id="file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac" hidden>
+    </div>
+    <div class="player">
+      <audio id="audio" preload="metadata"></audio>
+      <div class="track">
+        <span id="name" dir="auto">Mandarin sample</span><span id="duration">0:00</span>
+      </div>
+      <div class="transport">
+        <button id="play" type="button" aria-label="Play" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="symbol" d="M7 4v16l13-8Z"/></svg>
+        </button>
+        <div class="scrub">
+          <canvas id="wave"></canvas>
+          <input type="range" min="0" max="1000" value="0" aria-label="Playback position" id="seek" disabled>
+        </div>
+      </div>
+    </div>
+    <p class="tip" data-zh="也可以把录音拖到这里。支持 WAV、MP3 等浏览器可播放的格式，最长 5 分钟，最大 32 MB。">Or drop a file here. WAV, MP3 and other browser-supported audio up to 5 min and 32 MB.</p>
+    <div class="actions">
+      <label><span data-zh="语种">Language</span>
+        <select id="language">
+          <option value="0" data-zh="自动识别">Auto-detect</option>
+          <option value="3" data-zh="普通话">Mandarin</option>
+          <option value="7" data-zh="粤语">Cantonese</option>
+          <option value="4" data-zh="英语">English</option>
+          <option value="11" data-zh="日语">Japanese</option>
+          <option value="12" data-zh="韩语">Korean</option>
+        </select>
+      </label>
+      <button id="run" class="primary" disabled>
+        <span id="run-label" data-zh="转写示例">Transcribe sample</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+      </button>
+    </div>
+    <progress id="progress" max="100" hidden></progress>
+    <p id="status" aria-live="polite" role="status"></p>
+    <p class="tip" id="notice" data-zh="首次转写需下载约 256 MB 的模型和运行库，建议用电脑和 Wi-Fi。浏览器允许时会缓存模型。">First run downloads about 256 MB for the model and runtime. Use a desktop browser on Wi-Fi. The model is cached when possible.</p>
+  </section>
+  <section class="card result" id="result" hidden>
+    <div class="row">
+      <h2 data-zh="转写结果" tabindex="-1" id="title">Transcript</h2>
+      <button id="copy" data-zh="复制">Copy</button>
+      <button id="txt" class="outline" data-zh="下载 TXT">Save TXT</button>
+      <button id="srt" class="outline" data-zh="下载 SRT">Save SRT</button>
+    </div>
+    <div id="tags"></div>
+    <div id="lines"></div>
+    <p id="copied" role="status"></p>
+    <p class="tip" data-zh="点击时间可回听。字幕时间和情绪标签是模型估计值，请在使用前核对。">Click a time to listen. Subtitle times and emotion labels are model estimates. Check them before use.</p>
+  </section>
+  <aside>
+    <strong data-zh="想在自己的应用中使用？">Building your own app?</strong>
+    <a href="https://github.com/QwenAudio/SenseVoice#python-cpu" target="_blank" rel="noopener" id="python" data-zh="Python 快速上手 ↗">Try the Python example ↗</a>
+    <a href="https://github.com/QwenAudio/SenseVoice/tree/main/web" target="_blank" rel="noopener" data-zh="自行部署本页 ↗">Self-host this page ↗</a>
+  </aside>
+</main>
+<footer>
+  <span><a href="https://modelscope.cn/models/iic/SenseVoiceSmall-onnx" target="_blank" rel="noopener">SenseVoiceSmall</a> · FunAudioLLM / FunASR, Alibaba Group</span>
+  <a href="./assets/MODEL_LICENSE.md" target="_blank" rel="noopener" data-zh="模型许可">Model license</a>
+  <a href="./assets/ORT-LICENSE.txt" target="_blank" rel="noopener" data-zh="运行库许可">Runtime licenses</a>
+  <a id="docs" href="https://www.funasr.com/en/docs/" target="_blank" rel="noopener" data-zh="FunASR 文档 ↗">FunASR docs ↗</a>
+</footer>
+</body>
+</html>

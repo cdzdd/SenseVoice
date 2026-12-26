@@ -5,6 +5,8 @@
 
 SenseVoice is a speech foundation model with multiple speech understanding capabilities, including automatic speech recognition (ASR),  spoken language identification (LID), speech emotion recognition (SER), and audio event detection (AED). 
 
+**[Transcribe audio and export SRT subtitles in your browser](https://huggingface.co/spaces/FunAudioLLM/SenseVoice-Web)** · Try the sample or choose a recording up to 5 minutes and 32 MB. Audio stays on your device. The first run downloads about 256 MB. [Self-host the demo](./web/README.md).
+
 **[Same words, different tone](https://huggingface.co/spaces/FunAudioLLM/SenseVoice?demo=emotion)** · Listen to two readings of the same sentence. Which sounds happier? Select **Compare both on CPU** to see the transcripts and predicted emotion tags side by side. No upload or installation needed.
 
 **Try six seconds of speech on your CPU.** On Linux or Apple silicon, [download the CLI](https://github.com/modelscope/FunASR/releases/tag/runtime-llamacpp-v0.2.6) and [transcribe the sample](https://www.funasr.com/en/llama-cpp.html#sensevoice-cpu). The Q8 model, voice activity detector and WAV total about 256 MB. Add `--srt` for subtitles. For a microphone, [build the live caption server](./runtime/llama.cpp/sensevoice-server/README.md#try-live-captions-on-cpu).

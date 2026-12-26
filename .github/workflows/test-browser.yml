@@ -1,0 +1,36 @@
+name: Browser transcription
+
+on:
+  pull_request:
+    paths: &paths
+      - 'web/**'
+      - 'runtime/llama.cpp/tests/sample.wav'
+      - '.github/workflows/test-browser.yml'
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Check browser modules and asset preparation without model downloads
+        working-directory: web
+        run: |
+          node --check app.mjs
+          node --check worker.mjs
+          node --test tests/*.test.mjs
+          python -m unittest discover -s tests -p 'test_*.py'
