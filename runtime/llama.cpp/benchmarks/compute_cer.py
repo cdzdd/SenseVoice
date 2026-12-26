@@ -48,7 +48,12 @@ def main():
 
     refs = {}
     with args.refs.open(encoding="utf-8") as source:
-        for index, item in enumerate(json.load(source), 1):
+        records = json.load(source)
+        if not isinstance(records, list):
+            parser.error("Expected a JSON array of references")
+        for index, item in enumerate(records, 1):
+            if not isinstance(item, dict) or not isinstance(item.get("ref"), str):
+                parser.error(f"Reference {index} needs an object with a string 'ref' field")
             stem = reference_stem(item)
             if stem is None:
                 parser.error(f"Reference {index} needs an integer or nonempty string id or key")
