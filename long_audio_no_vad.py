@@ -4,9 +4,10 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -163,24 +164,42 @@ def write_outputs_atomically(text_path, jsonl_path, merged_text, chunks):
     text_path.parent.mkdir(parents=True, exist_ok=True)
     jsonl_path.parent.mkdir(parents=True, exist_ok=True)
 
-    text_tmp = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=text_path.parent, delete=False
-    )
-    jsonl_tmp = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=jsonl_path.parent, delete=False
-    )
-    try:
-        with text_tmp, jsonl_tmp:
+    with ExitStack() as cleanup:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=text_path.parent, delete=False
+        ) as text_tmp:
+            cleanup.callback(Path(text_tmp.name).unlink, missing_ok=True)
             text_tmp.write(merged_text + "\n")
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=jsonl_path.parent, delete=False
+        ) as jsonl_tmp:
+            cleanup.callback(Path(jsonl_tmp.name).unlink, missing_ok=True)
             for chunk in chunks:
                 json.dump(chunk, jsonl_tmp, ensure_ascii=False)
                 jsonl_tmp.write("\n")
-        os.replace(jsonl_tmp.name, jsonl_path)
-        os.replace(text_tmp.name, text_path)
-    finally:
-        for name in (text_tmp.name, jsonl_tmp.name):
-            if os.path.exists(name):
-                os.unlink(name)
+
+        # Each replace is atomic only for one file. Keep the old records
+        # available in case the transcript is locked by another application.
+        backup = None
+        with ExitStack() as recovery:
+            if os.path.lexists(jsonl_path):
+                folder = Path(tempfile.mkdtemp(dir=jsonl_path.parent))
+                recovery.callback(shutil.rmtree, folder)
+                backup = folder / "previous.jsonl"
+                shutil.copy2(jsonl_path, backup, follow_symlinks=False)
+
+            os.replace(jsonl_tmp.name, jsonl_path)
+            try:
+                os.replace(text_tmp.name, text_path)
+            except BaseException:
+                if backup is None:
+                    jsonl_path.unlink()
+                else:
+                    # If rollback also fails, retain the only copy for recovery.
+                    recovery.pop_all()
+                    os.replace(backup, jsonl_path)
+                    folder.rmdir()
+                raise
 
 
 def _parse_args():
