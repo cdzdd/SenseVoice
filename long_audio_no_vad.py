@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from contextlib import ExitStack, contextmanager
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -76,8 +77,10 @@ def iter_overlapping_windows(
     if not 0 < overlap_seconds < window_seconds:
         raise ValueError("overlap_seconds must be greater than 0 and below window_seconds")
 
-    window_samples = int(sample_rate * window_seconds)
-    overlap_samples = int(sample_rate * overlap_seconds)
+    # Decimal durations such as 2.01 s can land just below a whole sample
+    # in binary floating point, creating an extra window for one sample.
+    window_samples = int(Decimal(str(window_seconds)) * sample_rate)
+    overlap_samples = int(Decimal(str(overlap_seconds)) * sample_rate)
     if overlap_samples <= 0 or overlap_samples >= window_samples:
         raise ValueError("overlap_seconds produces an invalid sample count")
 

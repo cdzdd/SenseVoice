@@ -70,6 +70,23 @@ class LongAudioNoVadTest(unittest.TestCase):
             [[0, 1, 2, 3, 4, 5], [4, 5, 6, 7, 8, 9], [8, 9, 10]],
         )
 
+    def test_decimal_window_and_stride_keep_complete_samples(self):
+        def windows(count, window, overlap):
+            return [
+                (start, len(pcm))
+                for start, pcm in iter_overlapping_windows(
+                    io.BytesIO(bytes(2 * count)),
+                    window_seconds=window,
+                    overlap_seconds=overlap,
+                )
+            ]
+
+        # A 2.01 s recording at 16 kHz fits exactly in one window.
+        self.assertEqual(windows(32160, 2.01, 1), [(0, 32160)])
+        self.assertEqual(windows(64000, 3, 2.01), [(0, 48000), (15840, 48000), (31680, 32320)])
+        # A genuine fraction of a sample is still truncated.
+        self.assertEqual(windows(16001, 1.00005, 0.5), [(0, 16000), (8000, 8001)])
+
     def test_window_validation_rejects_invalid_overlap(self):
         for overlap in (0, 6, 7):
             with self.subTest(overlap=overlap):
