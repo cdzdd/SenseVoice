@@ -1,5 +1,7 @@
 
 import time
+from pathlib import Path
+
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -897,6 +899,18 @@ class SenseVoiceSmall(nn.Module):
             key = key[0]
         if len(key) < b:
             key = key * b
+
+        ibest_writer = None
+        if kwargs.get("output_dir") is not None:
+            output_dir = Path(kwargs["output_dir"]).resolve()
+            # A fresh DatadirWriter truncates the file on its first write.
+            if not hasattr(self, "_writers"):
+                self._writers = {}
+            if output_dir not in self._writers:
+                self._writers[output_dir] = DatadirWriter(output_dir)
+            self.writer = self._writers[output_dir]
+            ibest_writer = self.writer["1best_recog"]
+
         for i in range(b):
             length = output_lengths[i] if valid_lengths is not None else encoder_out_lens[i].item()
             decode_logits = ctc_logits[i, :length, :]
@@ -905,12 +919,6 @@ class SenseVoiceSmall(nn.Module):
                 decode_logits[:, self.emo_dict["unk"]] = -float("inf")
             yseq = decode_logits.argmax(dim=-1)
             yseq = torch.unique_consecutive(yseq, dim=-1)
-
-            ibest_writer = None
-            if kwargs.get("output_dir") is not None:
-                if not hasattr(self, "writer"):
-                    self.writer = DatadirWriter(kwargs.get("output_dir"))
-                ibest_writer = self.writer[f"1best_recog"]
 
             mask = yseq != self.blank_id
             token_int = yseq[mask].tolist()
