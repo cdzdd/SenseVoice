@@ -1,0 +1,261 @@
+import { MAX_SECONDS, RATE } from './audio.mjs';
+import { toSrt } from './decode.mjs';
+
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+const canvas = $('wave');
+const en = new Map([...document.querySelectorAll('[data-zh]')].map(el => [el, el.textContent]));
+const playIcon = 'M7 4v16l13-8Z';
+const pauseIcon = 'M6 5h4v14H6zM14 5h4v14h-4z';
+let isZh = new URLSearchParams(location.search).get('lang') === 'zh';
+const t = (english, chinese) => isZh ? chinese : english;
+const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+let source = null;
+let buffer = null;
+let worker, parts, busy = false, revision = 0;
+let selectedName = '';
+let status = '';
+let percent = 0, ready = false;
+
+function draw() {
+  const ratio = Math.min(devicePixelRatio, 3);
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  if (!buffer) return;
+  const g = canvas.getContext('2d');
+  g.scale(ratio, ratio);
+  const pos = audio.currentTime / (audio.duration || 1);
+  const bars = Math.max(1, Math.floor(width / 4));
+  const samples = buffer.length / bars;
+  const peaks = new Float32Array(bars);
+  for (let i = 0; i < bars; i++) {
+    const stride = Math.max(1, Math.floor(samples / 600));
+    for (let k = Math.floor(i * samples); k < (i + 1) * samples && k < buffer.length; k += stride) {
+      peaks[i] = Math.max(peaks[i], Math.abs(buffer[k]));
+    }
+  }
+  const max = Math.max(0.01, ...peaks);
+  for (let i = 0; i < bars; i++) {
+    const amplitude = 2 + Math.sqrt(peaks[i] / max) * (height - 2);
+    g.fillStyle = i / bars < pos ? '#c7fb7a' : '#8bc7b7';
+    g.fillRect(i * 4, (height - amplitude) / 2, 2.5, amplitude);
+  }
+}
+
+function playState() {
+  $('symbol').setAttribute('d', audio.paused ? playIcon : pauseIcon);
+  $('play').ariaLabel = audio.paused ? t('Play', '播放') : t('Pause', '暂停');
+  $('duration').textContent = clock(audio.currentTime) + ' / ' + clock(buffer ? buffer.length / RATE : 0);
+  $('seek').value = 1000 * audio.currentTime / (audio.duration || 1);
+  draw();
+}
+
+function update(next = status, value = 0) {
+  status = next;
+  percent = value;
+  const messages = {
+    read: t('Reading audio…', '正在读取录音…'),
+    invalid: t('Cannot decode this recording. Try a WAV or MP3 file.', '无法解码，请试用 WAV 或 MP3 文件。'),
+    limit: t('Choose a clip between 0.25 seconds and 5 minutes, up to 32 MB.', '请选择 0.25 秒至 5 分钟、最大 32 MB 的录音。'),
+    download: t('Downloading the model…', '正在下载模型…'),
+    load: t('Loading the model from this browser…', '正在读取浏览器缓存的模型…'),
+    starting: t('Starting the local model…', '正在启动本地模型…'),
+    run: t('Transcribing on this device…', '正在本机转写…'),
+    none: t('No speech detected. Try another recording.', '没有识别到语音，请换一段录音。'),
+    cancelled: t('Transcription stopped.', '已停止转写。'),
+    insecure: t('Open this page over HTTPS or on localhost before transcribing.', '请通过 HTTPS 或 localhost 打开本页后再转写。'),
+    engine: t('Could not load the model. Check your connection and retry in a recent desktop browser.', '模型未能加载，请检查网络后用新版桌面浏览器重试。'),
+    inference: t('Transcription failed. Try a shorter clip or reload the page.', '转写失败，请尝试更短的录音或刷新页面。'),
+    playing: t('Playback unavailable. Choose another audio format.', '播放失败，请尝试其他录音格式。'),
+  };
+  const measured = status === 'download' || status === 'load' || (status === 'run' && percent > 0);
+  $('status').textContent = (messages[status] || '') + (measured ? ' ' + percent + '%' : '');
+  $('status').classList.toggle('error', ['invalid','limit','insecure','engine','inference','playing'].includes(status));
+  $('progress').hidden = !busy;
+  if (measured) $('progress').value = percent;
+  else $('progress').removeAttribute('value');
+  $('run').disabled = !buffer;
+  $('choose').disabled = busy;
+  $('sample').disabled = busy;
+  $('sample').hidden = !source;
+  $('locale').textContent = t('中文', 'English');
+  $('locale').lang = t('zh', 'en');
+  $('language').disabled = busy;
+  $('name').textContent = selectedName || t('Mandarin sample', '普通话示例');
+  $('run-label').textContent = busy ? t('Stop', '停止') : source ? t('Transcribe', '转写录音') : t('Transcribe sample', '转写示例');
+  $('play').disabled = $('seek').disabled = !buffer;
+  $('notice').hidden = ready;
+  playState();
+}
+
+function translate() {
+  document.documentElement.lang = isZh ? 'zh' : 'en';
+  for (const [el, original] of en) el.textContent = t(original, el.dataset.zh);
+  $('python').href = 'https://github.com/QwenAudio/SenseVoice' + t('', '/blob/main/README_zh.md') + '#python-cpu';
+  $('docs').href = 'https://www.funasr.com/' + t('en/', '') + 'docs/';
+  $('seek').ariaLabel = t('Playback position', '播放位置');
+  update(status, percent);
+  if (parts) showResult(false);
+}
+
+async function select(file) {
+  if (busy) return;
+  const mine = ++revision;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  if (source) URL.revokeObjectURL(source);
+  source = file ? URL.createObjectURL(file) : null;
+  selectedName = file?.name || '';
+  parts = buffer = null;
+  $('result').hidden = true;
+  $('lines').replaceChildren();
+  update('read');
+  if (file && (!file.size || file.size > 32_000_000)) return update('limit');
+  try {
+    const uri = source || './assets/sample.wav';
+    const bytes = file ? await file.arrayBuffer() : await (await fetch(uri)).arrayBuffer();
+    if (mine !== revision) return;
+    const decoded = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes);
+    if (mine !== revision) return;
+    if (decoded.duration < 0.25 || decoded.duration > MAX_SECONDS) return update('limit');
+    const mono = new Float32Array(decoded.length);
+    for (let c = 0; c < decoded.numberOfChannels; c++) {
+      const samples = decoded.getChannelData(c);
+      for (let i = 0; i < mono.length; i++) mono[i] += samples[i] / decoded.numberOfChannels;
+    }
+    buffer = mono;
+    audio.src = uri;
+    update('');
+  } catch {
+    if (mine === revision) update('invalid');
+  }
+}
+
+const cues = () => parts.flatMap(p => p.cues);
+const text = () => parts.map(p => p.text).filter(Boolean).join('\n');
+
+function showResult(scroll) {
+  $('lines').replaceChildren();
+  $('tags').replaceChildren();
+  $('copied').textContent = '';
+  $('result').hidden = !text();
+  if (!text()) return update('none');
+  const labels = {
+    zh: t('Mandarin','普通话'), yue: t('Cantonese','粤语'), en: t('English','英语'),
+    ja: t('Japanese','日语'), ko: t('Korean','韩语'), Speech: t('Speech','语音'),
+    NEUTRAL: t('Neutral','中性'), HAPPY: t('Happy','开心'), ANGRY: t('Angry','生气'), SAD: t('Sad','难过'),
+  };
+  for (const field of ['language', 'emotion', 'event']) {
+    for (const value of new Set(parts.map(p => p[field]))) {
+      if (!value || value === 'EMO_UNKNOWN' || value === 'nospeech') continue;
+      const tag = document.createElement('span');
+      tag.textContent = labels[value] || value;
+      $('tags').append(tag);
+    }
+  }
+  const times = cues();
+  $('srt').disabled = !times.length;
+  if (!times.length) $('lines').textContent = text();
+  for (const cue of times) {
+    const row = document.createElement('div');
+    const link = document.createElement('button');
+    row.className = 'cue';
+    link.textContent = clock(cue.start);
+    link.ariaLabel = t('Play from ', '从此处播放 ') + link.textContent;
+    link.onclick = () => { audio.currentTime = cue.start; play(); };
+    const words = document.createElement('span');
+    words.dir = 'auto';
+    words.textContent = cue.text;
+    row.append(link, words);
+    $('lines').append(row);
+  }
+  if (scroll) {
+    $('title').focus({ preventScroll: true });
+    $('result').scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function stop(message) {
+  worker?.terminate();
+  worker = null;
+  busy = ready = false;
+  update(message);
+}
+
+function transcribe() {
+  if (busy) return stop('cancelled');
+  if (!buffer) return;
+  if (!globalThis.crypto?.subtle) return update('insecure');
+  busy = true;
+  audio.pause();
+  parts = null;
+  $('result').hidden = true;
+  update(ready ? 'run' : 'download');
+  try {
+    worker ??= new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+    worker.onerror = () => stop('engine');
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'error') return stop(data.stage === 'load' ? 'engine' : 'inference');
+      if (data.type === 'load') return update(data.cached ? 'load' : 'download', data.percent);
+      if (data.type === 'run') ready = true;
+      if (data.type !== 'done') return update(data.type, data.percent);
+      busy = false;
+      parts = data.parts;
+      update('');
+      showResult(true);
+    };
+    const pcm = buffer.slice();
+    worker.postMessage({ pcm, language: Number($('language').value) }, [pcm.buffer]);
+  } catch { stop('engine'); }
+}
+
+function save(kind) {
+  const srt = kind === 'srt';
+  const blob = new Blob([srt ? toSrt(cues()) : text() + '\n'], { type: 'text/plain;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = (selectedName.replace(/\.[^.]+$/, '') || 'sensevoice') + '.' + kind;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+}
+
+function play() { audio.play().catch(() => { if (!busy) update('playing'); }); }
+$('locale').onclick = () => { isZh = !isZh; translate(); };
+$('run').onclick = transcribe;
+$('txt').onclick = () => save('txt');
+$('srt').onclick = () => save('srt');
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(text());
+    $('copied').textContent = t('Transcript copied.', '已复制文字。');
+  } catch {
+    $('copied').textContent = t('Copy unavailable. Select the text or save TXT.', '请选中文字复制，或下载 TXT。');
+  }
+};
+$('play').onclick = () => audio.paused ? play() : audio.pause();
+$('seek').oninput = e => {
+  if (Number.isFinite(audio.duration)) audio.currentTime = e.target.value * audio.duration / 1000;
+};
+for (const event of ['timeupdate', 'play', 'pause', 'loadedmetadata']) audio.addEventListener(event, playState);
+new ResizeObserver(draw).observe(canvas);
+$('choose').onclick = () => $('file').click();
+$('file').onchange = e => {
+  const file = e.target.files[0];
+  if (file) select(file);
+  e.target.value = '';
+};
+$('sample').onclick = () => select(null);
+for (const event of ['dragover','drop']) window.addEventListener(event, e => e.preventDefault());
+$('drop').ondragover = () => { if (!busy) $('drop').classList.add('hover'); };
+$('drop').ondragleave = () => $('drop').classList.remove('hover');
+$('drop').ondrop = e => {
+  $('drop').classList.remove('hover');
+  const file = e.dataTransfer.files[0];
+  if (file) select(file);
+};
+translate();
+select(null);
