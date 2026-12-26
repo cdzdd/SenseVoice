@@ -291,7 +291,14 @@ class WavFrontendOnline(WavFrontend):
         assert (
             batch_size == 1
         ), "we support to extract feature online only when the batch size is equal to 1 now"
-        waveforms, feats, feats_lengths = self.fbank(input, input_lengths)  # input shape: B T D
+        # Only valid samples belong to this packet. Trim before fbank prepends the
+        # previous packet's tail so padding cannot produce frames or enter the cache.
+        if input_lengths is not None:
+            length = np.asarray(input_lengths).item()
+            if not 0 <= length <= input.shape[1] or int(length) != length:
+                raise ValueError("input_lengths must specify a valid sample count for this packet")
+            input = input[:, :int(length)]
+        waveforms, feats, feats_lengths = self.fbank(input, input_lengths)
         context = (self.lfr_m - 1) // 2
         if feats.shape[0]:
             self.waveforms = (
