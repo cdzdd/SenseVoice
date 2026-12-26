@@ -9,6 +9,8 @@ SenseVoice is a speech foundation model with multiple speech understanding capab
 
 **Try six seconds of speech on your CPU.** On Linux or Apple silicon, [download the CLI](https://github.com/modelscope/FunASR/releases/tag/runtime-llamacpp-v0.2.6) and [transcribe the sample](https://www.funasr.com/en/llama-cpp.html#sensevoice-cpu). The Q8 model, voice activity detector and WAV total about 256 MB. Add `--srt` for subtitles. For a microphone, [build the live caption server](./runtime/llama.cpp/sensevoice-server/README.md#try-live-captions-on-cpu).
 
+[Transcribe a WAV on CPU with Python](#python-cpu) from any folder. No repository clone required.
+
 <div align="center">  
 <img src="image/sensevoice2.png">
 </div>
@@ -103,8 +105,32 @@ In the benchmark setup shown below, SenseVoiceSmall uses a non-autoregressive en
 </div>
 
 
+<a name="python-cpu"></a>
+# Transcribe a short WAV with Python on CPU
+
+Use a fresh Python environment or skip the first command if you already have compatible PyTorch and torchaudio packages.
+
+```shell
+python -m pip install torch torchaudio
+python -m pip install funasr
+```
+
+```python
+from funasr import AutoModel
+from funasr.utils.postprocess_utils import rich_transcription_postprocess
+
+model = AutoModel(model="iic/SenseVoiceSmall", device="cpu", disable_update=True)
+audio = "https://isv-data.oss-cn-hangzhou.aliyuncs.com/ics/MaaS/ASR/test_audio/asr_example_en.wav"
+result = model.generate(input=audio, language="auto", use_itn=True)
+print(rich_transcription_postprocess(result[0]["text"]))
+```
+
+On the first run, FunASR downloads SenseVoiceSmall from ModelScope. For the two-second sample, look for `He tried to think how it could be.` To use your own short WAV, set `audio` to its local path. For longer recordings, see [segmentation with FSMN-VAD](#Usage).
+
 <a name="Install"></a>
 # Requirements
+
+The following examples use the source files in this repository. Run this command from the repository root.
 
 ```shell
 python -m pip install -r requirements.txt

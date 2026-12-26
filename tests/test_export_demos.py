@@ -62,6 +62,24 @@ class ExportDemoTest(unittest.TestCase):
                     output.assert_called_once_with("transcript")
             self.assertFalse((graph / tokenizer).exists())
 
+    def test_python_cpu_quickstart_uses_the_packaged_model(self):
+        for name in ("README.md", "README_zh.md", "README_ja.md"):
+            with self.subTest(name=name):
+                guide = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("](#python-cpu)", guide.split('src="image/sensevoice2.png"')[0])
+                section = guide.split('<a name="python-cpu"></a>', 1)[1].split("<a name=", 1)[0]
+                installs = re.findall(r"^python -m pip install (.+)$", section, re.M)
+                self.assertEqual(set(" ".join(installs).split()), {"torch", "torchaudio", "funasr"})
+                code = re.search(r"```python\n(.*?)\n```", section, re.S).group(1)
+                compile(code, name, "exec")
+                self.assertIn("from funasr import AutoModel", code)
+                self.assertIn('model="iic/SenseVoiceSmall"', code)
+                self.assertIn('device="cpu"', code)
+                self.assertNotIn("remote_code", code)
+                self.assertRegex(code, r'https://[^\s"]+\.wav"')
+                self.assertIn("model.generate(", code)
+                self.assertIn("print(", code)
+
     def test_readmes_use_the_same_runtime_commands(self):
         for name in ("README.md", "README_zh.md", "README_ja.md"):
             with self.subTest(name=name):
