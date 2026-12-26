@@ -8,6 +8,8 @@ SenseVoiceは、音声認識（ASR）、言語識別（LID）、音声感情認�
 
 **CPU で 6 秒の音声を書き起こす。** Linux または Apple シリコン搭載の Mac で [CLI をダウンロード](https://github.com/modelscope/FunASR/releases/tag/runtime-llamacpp-v0.2.6)し、[サンプルを実行](https://www.funasr.com/en/llama-cpp.html#sensevoice-cpu)します。Q8 モデル、音声区間検出モデル、音声ファイルの合計は約 256 MB です。`--srt` を付けると字幕を出力できます。マイクでリアルタイム字幕を試すには、[サーバーをソースからビルド](./runtime/llama.cpp/sensevoice-server/README.md#try-live-captions-on-cpu)してください。
 
+[Python と CPU で短い WAV を文字起こしする](#python-cpu)。リポジトリをクローンせずに、任意のフォルダーから実行できます。
+
 <div align="center">  
 <img src="image/sensevoice2.png">
 </div>
@@ -133,8 +135,32 @@ SenseVoiceは音声データのみでトレーニングされていますが、�
 <img src="image/inference.png" width="1000" />
 </div>
 
+<a name="python-cpu"></a>
+# Python と CPU で短い音声を文字起こしする
+
+新しい Python 環境を用意します。互換性のある PyTorch と torchaudio がすでに入っている場合は、最初のコマンドを省略できます。
+
+```shell
+python -m pip install torch torchaudio
+python -m pip install funasr
+```
+
+```python
+from funasr import AutoModel
+from funasr.utils.postprocess_utils import rich_transcription_postprocess
+
+model = AutoModel(model="iic/SenseVoiceSmall", device="cpu", disable_update=True)
+audio = "https://isv-data.oss-cn-hangzhou.aliyuncs.com/ics/MaaS/ASR/test_audio/asr_example_en.wav"
+result = model.generate(input=audio, language="auto", use_itn=True)
+print(rich_transcription_postprocess(result[0]["text"]))
+```
+
+初回実行時に FunASR が ModelScope から SenseVoiceSmall をダウンロードします。約 2 秒の英語のサンプルでは `He tried to think how it could be.` と表示されます。自分の短い WAV ファイルを使う場合は、`audio` にそのパスを指定してください。長い録音には [FSMN-VAD による分割例](#用法教程)を参照してください。
+
 <a name="环境安装"></a>
 # 環境インストール 🐍
+
+以降の例ではリポジトリ内のソースコードを使用します。リポジトリのルートで次のコマンドを実行してください。
 
 ```shell
 python -m pip install -r requirements.txt

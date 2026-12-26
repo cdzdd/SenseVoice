@@ -8,6 +8,8 @@ SenseVoice 是具有音频理解能力的音频基础模型，包括语音识别
 
 **用 CPU 转写一段六秒录音。** 在 Linux 或搭载 Apple 芯片的 Mac 上，[下载命令行程序](https://github.com/modelscope/FunASR/releases/tag/runtime-llamacpp-v0.2.6)，再[按示例转写](https://www.funasr.com/llama-cpp.html#sensevoice-cpu)。Q8 模型、语音活动检测模型和录音共约 256 MB。加上 `--srt` 可生成字幕。如需麦克风实时字幕，请[从源码构建服务](./runtime/llama.cpp/sensevoice-server/README.md#try-live-captions-on-cpu)。
 
+[用 Python 在 CPU 上转写一段 WAV](#python-cpu)。任意目录都能运行，无需克隆仓库。
+
 <div align="center">  
 <img src="image/sensevoice2.png">
 </div>
@@ -139,9 +141,33 @@ SenseVoice 是具有音频理解能力的音频基础模型，包括语音识别
 <img src="image/inference.png" width="1000" />
 </div>
 
+<a name="python-cpu"></a>
+# 用 Python 在 CPU 上转写短录音
+
+建议使用新的 Python 环境。已有兼容的 PyTorch 和 torchaudio 时，跳过第一条命令。
+
+```shell
+python -m pip install torch torchaudio
+python -m pip install funasr
+```
+
+```python
+from funasr import AutoModel
+from funasr.utils.postprocess_utils import rich_transcription_postprocess
+
+model = AutoModel(model="iic/SenseVoiceSmall", device="cpu", disable_update=True)
+audio = "https://isv-data.oss-cn-hangzhou.aliyuncs.com/ics/MaaS/ASR/test_audio/asr_example_zh.wav"
+result = model.generate(input=audio, language="auto", use_itn=True)
+print(rich_transcription_postprocess(result[0]["text"]))
+```
+
+首次运行时，FunASR 会从魔搭下载 SenseVoiceSmall。示例录音约六秒，转写结果为“欢迎大家来体验达摩院推出的语音识别模型。”将 `audio` 换成本地短 WAV 文件的路径即可转写自己的录音。长录音请参考 [FSMN-VAD 分段示例](#用法教程)。
+
 <a name="环境安装"></a>
 
 # 安装依赖环境 🐍
+
+以下示例会用到仓库源码。请在仓库根目录执行安装命令。
 
 ```shell
 python -m pip install -r requirements.txt
