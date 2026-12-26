@@ -140,6 +140,45 @@ class LongAudioNoVadTest(unittest.TestCase):
             ]
             self.assertEqual(records, chunks)
 
+    def test_failed_transcript_replace_rolls_back_chunks(self):
+        for existing in (False, True):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
+                text = Path(tmp) / "transcript.txt"
+                chunks = Path(tmp) / "records" / "chunks.jsonl"
+                chunks.parent.mkdir()
+                if existing:
+                    chunks.write_bytes(b"original chunks")
+
+                def records(destination=text):
+                    # The transcript destination becomes a directory after preflight.
+                    yield {"text": "new"}
+                    destination.mkdir()
+
+                with self.assertRaises(OSError):
+                    write_outputs_atomically(text, chunks, "new", records())
+                self.assertTrue(text.is_dir())
+                if existing:
+                    self.assertEqual(chunks.read_bytes(), b"original chunks")
+                self.assertEqual(set(chunks.parent.iterdir()), {chunks} if existing else set())
+                self.assertEqual(set(Path(tmp).iterdir()), {chunks.parent, text})
+
+    def test_failed_second_temporary_file_leaves_no_transcript(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = Path(tmp) / "transcript.txt"
+            chunks = Path(tmp) / "records" / "chunks.jsonl"
+            create = tempfile.NamedTemporaryFile
+
+            def no_space(*args, **kwargs):
+                if Path(kwargs["dir"]) == chunks.parent:
+                    raise OSError("out of space")
+                return create(*args, **kwargs)
+
+            with patch("tempfile.NamedTemporaryFile", side_effect=no_space), self.assertRaisesRegex(
+                OSError, "out of space"
+            ):
+                write_outputs_atomically(text, chunks, "new", [])
+            self.assertEqual(list(Path(tmp).iterdir()), [chunks.parent])
+
     def test_cli_rejects_overlapping_paths_before_loading_the_model(self):
         for args in (
             ["audio.wav", "--output", "audio.wav"],
